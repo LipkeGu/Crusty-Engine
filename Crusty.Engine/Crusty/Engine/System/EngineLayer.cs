@@ -141,7 +141,7 @@ namespace Crusty.Engine
 				var deltaY = e.Position.Y - lastPost.Y;
 
 				lastPost = new Vector2(e.Position.X, e.Position.Y);
-				Engine.OnMouseMove(new CursorPosition(deltaX, deltaY));
+				Engine.OnMouseMove(new CursorPosition(deltaX, deltaY), new CursorPosition(e.Position.X, e.Position.Y));
 			}
 
 

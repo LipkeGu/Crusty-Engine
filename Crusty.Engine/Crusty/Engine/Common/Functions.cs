@@ -40,12 +40,25 @@ namespace Crusty.Engine.Common
 			return matrix;
 		}
 
+		/// <summary>
+		/// Bildschirmposition -> Sichtstrahl (Weltrichtung, normiert).
+		/// OpenTK-Matrizen sind Zeilenvektoren: clip * invProj * invView.
+		/// </summary>
 		public static Vector3 Unproject(CursorPosition pos, int width, int height, Matrix4 proj, Matrix4 view)
 		{
-			var ndc = new Vector3((2 * pos.X) / (width - 1.0f), (1.0f - (2.0f * pos.Y)) / height, 1.0f);
-			var invclCoords = proj.Inverted() * new Vector4(ndc.X, ndc.Y, -ndc.Z, ndc.Z);
+			var ndcX = (2.0f * pos.X) / (width - 1.0f) - 1.0f;
+			var ndcY = 1.0f - (2.0f * pos.Y) / (height - 1.0f);
 
-			return ((view.Inverted() * new Vector4(invclCoords.X, invclCoords.Y, -1.0f, 0.0f)).Xyz).Normalized();
+			var invProj = proj.Inverted();
+			var invView = view.Inverted();
+
+			var near = new Vector4(ndcX, ndcY, -1.0f, 1.0f) * invProj * invView;
+			var far = new Vector4(ndcX, ndcY, 1.0f, 1.0f) * invProj * invView;
+
+			var nearPoint = near.Xyz / near.W;
+			var farPoint = far.Xyz / far.W;
+
+			return Vector3.Normalize(farPoint - nearPoint);
 		}
 
 		public static Matrix4 Update_ProjectionMatrix(int width, int height, float near, float far = 1000.0f, float fov = 67.0f)

@@ -55,12 +55,48 @@ namespace Crusty.Engine
 				light.Update(deltatime);
 		}
 
-		public bool IsInWorld(float axe)
+		public bool IsInWorld(float x, float z)
+			=> x >= 0 && x < Terrain.Width && z >= 0 && z < Terrain.Height;
+
+		/// <summary>
+		/// Sichtstrahl gegen das Terrain: entlang der Richtung vorrücken, bis der
+		/// Strahl unter die Terrainhoehe faellt; dann per Bisektion verfeinern.
+		/// </summary>
+		public bool RayCastTerrain(Vector3 origin, Vector3 direction, out Vector3 hit)
 		{
-			var width = Terrain.Width;
-			var height = Terrain.Height;
-		
-			return ((axe < width && width > axe) && (height > axe && axe < height));
+			hit = Vector3.Zero;
+
+			var maxDistance = Math.Max(Terrain.Width, Terrain.Height) * 2.0f;
+			const float step = 1.0f;
+			var previous = origin;
+
+			for (var t = step; t < maxDistance; t += step)
+			{
+				var p = origin + direction * t;
+				if (!IsInWorld(p.X, p.Z))
+					return false;
+
+				var height = Terrain.QueryHeightAt((int)p.X, (int)p.Z);
+				if (p.Y <= height)
+				{
+					var low = previous;
+					var high = p;
+					for (var i = 0; i < 16; i++)
+					{
+						var mid = (low + high) * 0.5f;
+						if (mid.Y <= Terrain.QueryHeightAt((int)mid.X, (int)mid.Z))
+							high = mid;
+						else
+							low = mid;
+					}
+					hit = high;
+					return true;
+				}
+
+				previous = p;
+			}
+
+			return false;
 		}
 
 		public void Render(double deltaTime, ref GameWorldTime gameWorldTime, ref ICamera camera)

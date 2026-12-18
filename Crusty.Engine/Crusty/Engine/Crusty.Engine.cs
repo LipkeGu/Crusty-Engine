@@ -122,12 +122,20 @@ namespace Crusty.Engine
 			Camera.Update(EngineWorld.Terrain, deltatime);
 		}
 
-		public void OnMouseMove(CursorPosition cursorPosition)
+		public void OnMouseMove(CursorPosition cursorDelta, CursorPosition cursorPosition)
 		{
-			Camera.OnMouseMove(cursorPosition);
+			Camera.OnMouseMove(cursorDelta);
 
-			Camera.RayPosition = Functions.Unproject(cursorPosition, Camera.Width, Camera.Height,
+			// Bildschirmposition -> Sichtstrahl -> Auftreffpunkt auf dem Terrain.
+			var direction = Functions.Unproject(cursorPosition, Camera.Width, Camera.Height,
 				Camera.ProjectionMatrix, Camera.ViewMatrix);
+			var cameraPosition = (Camera as Camera)?.Position ?? Vector3.Zero;
+
+			if (EngineWorld.RayCastTerrain(cameraPosition, direction, out var hit))
+				Camera.RayPosition = hit;
+			else
+				Camera.RayPosition = cameraPosition + direction * 10.0f;
+
 
 			Input.SetMousePosition(Camera.RayPosition, cursorPosition);
 		}
