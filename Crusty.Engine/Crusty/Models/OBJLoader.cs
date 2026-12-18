@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using Crusty.Engine.Common;
 using System.Globalization;
+using OpenTK.Mathematics;
 
 namespace Crusty.Engine.Models
 {

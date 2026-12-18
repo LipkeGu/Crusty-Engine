@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using Crusty.Engine.Common;
 using Crusty.Engine.Models;
+using OpenTK.Mathematics;
 
 namespace Crusty.Engine
 {

@@ -1,10 +1,8 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Drawing;
-using System.Drawing.Imaging;
 using System.IO;
 using OpenTK.Graphics.OpenGL4;
-using PixelFormat = System.Drawing.Imaging.PixelFormat;
+using StbImageSharp;
 
 namespace Crusty.Engine
 {
@@ -67,18 +65,20 @@ namespace Crusty.Engine
 
 		private void Create(string filename, TextureTarget textureTarget = TextureTarget.Texture2D, int index = 0)
 		{
-			using (var bitmap = new Bitmap(filename))
-			{
-				var data = bitmap.LockBits(new Rectangle(0, 0, bitmap.Width, bitmap.Height),
-					ImageLockMode.ReadOnly, bitmap.PixelFormat);
+			// System.Drawing.Bitmap ist ab .NET 6 Windows-only -> StbImageSharp.
+			// StbImageSharp liefert RGBA; fuer OpenGL wird der Kanal getauscht.
+			ImageResult image = ImageResult.FromMemory(File.ReadAllBytes(filename), ColorComponents.RedGreenBlueAlpha);
+			if (image == null)
+				throw new Exception($"Could not decode texture: {filename}");
 
-				__setTextureFormat(index, ref data);
+			int width = image.Width;
+			int height = image.Height;
+			byte[] pixels = image.Data;
 
-				bitmap.UnlockBits(data);
-			}
+			__setTextureFormat(index, width, height, pixels);
 		}
 
-		private void __setTextureFormat(int index, ref BitmapData data)
+		private void __setTextureFormat(int index, int width, int height, byte[] pixels)
 		{
 			int texMinFilterValue = (int)All.Nearest;
 			int texMagFilterValue = (int)All.Nearest;
@@ -105,31 +105,30 @@ namespace Crusty.Engine
 			var GLPixelFormat = OpenTK.Graphics.OpenGL4.PixelFormat.Bgra;
 			var InternalPixelFormat = PixelInternalFormat.Rgba;
 
-			switch (data.PixelFormat)
+			// StbImageSharp liefert RGBA. OpenGL erwartet bei Bgra-Format die
+			// Bytefolge B,G,R,A -> also R und B tauschen.
+			if (pixels != null)
 			{
-				case PixelFormat.Format24bppRgb:
-					GLPixelFormat = OpenTK.Graphics.OpenGL4.PixelFormat.Bgr;
-					InternalPixelFormat = PixelInternalFormat.Rgb;
-					break;
-				default:
-				case PixelFormat.Format32bppArgb:
-					InternalPixelFormat = PixelInternalFormat.Rgba;
-					GLPixelFormat = OpenTK.Graphics.OpenGL4.PixelFormat.Bgra;
-					break;
+				for (int i = 0; i + 3 < pixels.Length; i += 4)
+				{
+					(byte r, byte g, byte b, byte a) = (pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]);
+					pixels[i] = b;
+					pixels[i + 2] = r;
+				}
 			}
 
 			switch (textureTarget)
 			{
 				case TextureTarget.TextureCubeMap:
 					GL.TexParameter(textureTarget, TextureParameterName.TextureWrapR, (int)TextureWrapMode.Repeat);
-					GL.TexImage2D(TextureTarget.TextureCubeMapPositiveX + index, 0, InternalPixelFormat, data.Width, data.Height,
-						0, GLPixelFormat, PixelType.UnsignedByte, data.Scan0);
+					GL.TexImage2D(TextureTarget.TextureCubeMapPositiveX + index, 0, InternalPixelFormat, width, height,
+						0, GLPixelFormat, PixelType.UnsignedByte, pixels);
 					GL.GenerateMipmap(GenerateMipmapTarget.TextureCubeMap);
 					break;
 				default:
 				case TextureTarget.Texture2D:
-					GL.TexImage2D(textureTarget, 0, InternalPixelFormat, data.Width, data.Height,
-						0, GLPixelFormat, PixelType.UnsignedByte, data.Scan0);
+					GL.TexImage2D(textureTarget, 0, InternalPixelFormat, width, height,
+						0, GLPixelFormat, PixelType.UnsignedByte, pixels);
 					GL.GenerateMipmap(GenerateMipmapTarget.Texture2D);
 					break;
 			}

@@ -1,6 +1,7 @@
 ﻿using System;
 using Crusty.Engine.Common.Traits;
 using OpenTK;
+using OpenTK.Mathematics;
 
 namespace Crusty.Engine.Traits
 {

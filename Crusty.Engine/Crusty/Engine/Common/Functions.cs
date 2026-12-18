@@ -1,6 +1,7 @@
 ﻿using OpenTK;
 using System;
 using System.Globalization;
+using OpenTK.Mathematics;
 
 namespace Crusty.Engine.Common
 {

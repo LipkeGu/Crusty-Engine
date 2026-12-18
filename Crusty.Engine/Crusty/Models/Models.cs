@@ -5,6 +5,8 @@ using OpenTK.Graphics.OpenGL4;
 using Crusty.Engine.Common;
 using Crusty.Engine.Common.Camera;
 using Crusty.Engine.Crusty.Models.Interface;
+using OpenTK.Mathematics;
+using OpenTK.Windowing.GraphicsLibraryFramework;
 
 namespace Crusty.Engine.Models
 {

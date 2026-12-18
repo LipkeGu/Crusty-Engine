@@ -4,6 +4,7 @@ using Crusty.Engine.Common;
 using Crusty.Engine.Common.Camera;
 using Crusty.Engine.Common.Traits;
 using Crusty.Engine.Crusty.Models.Interface;
+using OpenTK.Mathematics;
 
 namespace Crusty.Engine
 {

@@ -9,6 +9,8 @@ using OpenTK.Input;
 using Crusty.Engine.Common.Camera;
 using Crusty.Engine.Crusty.Models.Interface;
 using OpenTK.Graphics.OpenGL4;
+using OpenTK.Mathematics;
+using OpenTK.Windowing.GraphicsLibraryFramework;
 
 namespace Crusty.Engine
 {
@@ -56,7 +58,7 @@ namespace Crusty.Engine
 			}
 		}
 
-		public void OnKeyUp(Key key, bool altPressed, bool shiftPressed)
+		public void OnKeyUp(Keys key, bool altPressed, bool shiftPressed)
 		{
 			Input.SetState(key, false, altPressed, shiftPressed);
 		}
@@ -73,16 +75,16 @@ namespace Crusty.Engine
 
 				switch (e.Key)
 				{
-					case Key.W:
+					case Keys.W:
 						Camera.Move_Forward(camSpeed * e.DeltaTIme);
 						break;
-					case Key.S:
+					case Keys.S:
 						Camera.Move_Backward(camSpeed / (camSpeed / 2) * e.DeltaTIme);
 						break;
-					case Key.A:
+					case Keys.A:
 						Camera.Move_Left((camSpeed / 1.5f) * e.DeltaTIme);
 						break;
-					case Key.D:
+					case Keys.D:
 						Camera.Move_Right((camSpeed / 1.5f) * e.DeltaTIme);
 						break;
 					default:
@@ -98,7 +100,7 @@ namespace Crusty.Engine
 			Camera.OnResize(width, height, EngineWorld.Skybox.Size * 1.5f);
 		}
 
-		public void OnKeyDown(Key key, bool altPressed, bool shiftPressed)
+		public void OnKeyDown(Keys key, bool altPressed, bool shiftPressed)
 		{
 			Input.SetState(key, true, altPressed, shiftPressed);
 		}

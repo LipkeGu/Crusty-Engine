@@ -4,6 +4,7 @@ using OpenTK.Graphics.OpenGL4;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using OpenTK.Mathematics;
 
 namespace Crusty.Engine
 {

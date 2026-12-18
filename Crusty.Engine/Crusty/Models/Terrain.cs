@@ -1,11 +1,13 @@
 ﻿using Crusty.Engine.Common;
 using Crusty.Engine.Crusty.Models.Interface;
 using OpenTK;
+using System;
 using System.Collections.Generic;
-using System.Drawing;
+using StbImageSharp;
 using System.IO;
 using System.Xml;
 using System.Xml.Linq;
+using OpenTK.Mathematics;
 
 namespace Crusty.Engine.Models
 {
@@ -31,26 +33,32 @@ namespace Crusty.Engine.Models
 			Width = 1024;
 			Height = 1024;
 
-			using (var normalmap = new Bitmap(NormalMap))
+			var normalmap = ImageResult.FromMemory(File.ReadAllBytes(NormalMap), ColorComponents.RedGreenBlueAlpha);
+			if (normalmap == null)
+				throw new Exception($"Could not decode normal map: {NormalMap}");
+			var heightmap = ImageResult.FromMemory(File.ReadAllBytes(HeightMap), ColorComponents.RedGreenBlueAlpha);
+			if (heightmap == null)
+				throw new Exception($"Could not decode height map: {HeightMap}");
+
+			Width = heightmap.Width;
+			Height = heightmap.Height;
+
+			for (var z = 0; z < Height; z++)
 			{
-				using (var heightmap = new Bitmap(HeightMap))
+				if (!Heights.ContainsKey(z))
+					Heights.Add(z, new Dictionary<int, float>());
+
+				for (var x = 0; x < Width; x++)
 				{
-					Width = heightmap.Width;
-					Height = heightmap.Height;
+					// StbImageSharp liefert RGBA in Data[] (4 Bytes pro Pixel).
+					var idx = (z * Width + x) * 4;
+					var nr = normalmap.Data[idx];
+					var ng = normalmap.Data[idx + 1];
+					var nb = normalmap.Data[idx + 2];
+					var height = heightmap.Data[idx + 2];
 
-					for (var z = 0; z < Height; z++)
-					{
-						if (!Heights.ContainsKey(z))
-							Heights.Add(z, new Dictionary<int, float>());
-
-						for (var x = 0; x < Width; x++)
-						{
-							var pixel = normalmap.GetPixel(x, z);
-
-							Normals.Add(new Vector3(pixel.R, pixel.G, pixel.B));
-							Vertices.Add(new Vector3(x, Heights[z][x] = heightmap.GetPixel(x, z).B, z));
-						}
-					}
+					Normals.Add(new Vector3(nr, ng, nb));
+					Vertices.Add(new Vector3(x, Heights[z][x] = height, z));
 				}
 			}
 
