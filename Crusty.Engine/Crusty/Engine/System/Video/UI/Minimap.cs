@@ -38,6 +38,9 @@ namespace Crusty.Engine
 		/// <summary>Weltgroesse des Ausschnitts um die Kamera herum (z.B. 256 Einheiten).</summary>
 		public float ViewSizeWorld { get; set; } = 256.0f;
 
+		/// <summary>Groesse des Kamera-Pfeils als Anteil der Kartenkante.</summary>
+		public float MarkerSize { get; set; } = 0.09f;
+
 		public Minimap()
 		{
 			_mapShader.Create("Data/Shaders/Minimap.glsl");
@@ -238,7 +241,7 @@ namespace Crusty.Engine
 				forward = new Vector2(1.0f, 0.0f);
 
 			var sideways = new Vector2(-forward.Y, forward.X);
-			const float size = 0.035f;
+			var size = Math.Clamp(MarkerSize, 0.02f, 0.25f);
 
 			var tip = new Vector2(u, v) + forward * size * 1.8f;
 			var leftWing = new Vector2(u, v) - forward * size + sideways * size;
