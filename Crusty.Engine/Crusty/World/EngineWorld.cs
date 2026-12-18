@@ -25,7 +25,8 @@ namespace Crusty.Engine
 
 		public EngineWorld()
 		{
-			Terrain = new Terrain("Data/Texture/heightmap.png", "Data/Texture/normalmap.png");
+			// Prozedurales Terrain aus Perlin-Rauschen (Groesse, Amplitude, Frequenz, Seed)
+			Terrain = new Terrain(1024, 400.0f, 0.004f);
 			Skybox = new SkyBox(Terrain.Width);
 			
 			Lights = new List<Light>

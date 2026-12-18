@@ -62,6 +62,75 @@ namespace Crusty.Engine.Models
 				}
 			}
 
+			BuildIndices();
+
+			UploadToVertexArray();
+		}
+
+		/// <summary>Terrain aus Perlin-Rauschen statt aus einer Hoehenkarte.</summary>
+		public Terrain(int size, float amplitude, float frequency, int seed = 824693249)
+			: base("Terrain", new Vector3(0.0f), new Vector3(0.0f), new Vector3(1f, 1f, 1f))
+		{
+			Width = size;
+			Height = size;
+
+			var noise = new PerlinNoise(seed);
+
+			// fBm aus mehreren Oktaven: einzelnes Perlin-Rauschen ist zu flach
+			// (~-0.4..0.5). Normiert liefert Fbm wieder etwa -1..1.
+			const int octaves = 5;
+			const double persistence = 0.5;
+			const double lacunarity = 2.0;
+
+			for (var z = 0; z < Height; z++)
+			{
+				Heights.Add(z, new Dictionary<int, float>());
+				for (var x = 0; x < Width; x++)
+				{
+					double sum = 0, amp = 1, norm = 0, freq = 1;
+					for (var o = 0; o < octaves; o++)
+					{
+						sum += noise.Noise(x * frequency * freq, 0.0, z * frequency * freq) * amp;
+						norm += amp;
+						amp *= persistence;
+						freq *= lacunarity;
+					}
+					var n = sum / norm;
+					Heights[z][x] = (float)((n + 1.0) * 0.5) * amplitude;
+				}
+			}
+
+
+			// Normalen aus der Hoehenfunktion (zentrale Differenz)
+			for (var z = 0; z < Height; z++)
+			{
+				for (var x = 0; x < Width; x++)
+				{
+					var height = Heights[z][x];
+					var hL = HeightAt(x - 1, z);
+					var hR = HeightAt(x + 1, z);
+					var hD = HeightAt(x, z - 1);
+					var hU = HeightAt(x, z + 1);
+
+					Normals.Add(Vector3.Normalize(new Vector3(hL - hR, 2.0f, hD - hU)));
+					Vertices.Add(new Vector3(x, height, z));
+				}
+			}
+
+			BuildIndices();
+
+			UploadToVertexArray();
+		}
+
+		private float HeightAt(int x, int z)
+		{
+			x = Math.Clamp(x, 0, Width - 1);
+			z = Math.Clamp(z, 0, Height - 1);
+			return Heights[z][x];
+		}
+
+		private void BuildIndices()
+		{
 			for (var i = 0; i < Height - 1; i++)
 				for (var j = 0; j < Width - 1; j++)
 				{
@@ -77,8 +146,6 @@ namespace Crusty.Engine.Models
 					Indices.Add(i2);
 					Indices.Add(i3);
 				}
-
-			UploadToVertexArray();
 		}
 
 		public void Import()
