@@ -65,6 +65,8 @@ namespace Crusty.Engine
 			CursorState = CursorState.Grabbed;
 
 			GUIWIndows.Add("main0", new Window("OpenGL Info", openGL_GUI_Content));
+			GUIWIndows.Add("minimap", new Window("Minimap", () => Minimap?.DrawImGui()));
+
 			GUIWIndows.Add("main1", new Window("Crusty Engine", () =>
 			{
 				var mRay = Engine.Camera.RayPosition;
@@ -173,8 +175,8 @@ namespace Crusty.Engine
 			deltaTime = e.Time;
 			FrameBuffer.Render(Engine.Render, deltaTime, Engine.Enabled);
 
-			// Minimap oben rechts (nach der Szene, vor ImGui)
-			Minimap?.Render(Engine.Terrain, Engine.CameraPosition, Engine.CameraForward, Width, Height);
+			// Minimap-Textur aktualisieren (Muster 256x256 um die Kamera)
+			Minimap?.Update(Engine.Terrain, Engine.CameraPosition, Engine.CameraForward);
 
 			foreach (var item in GUIWIndows.Values)
 				item.Draw();
