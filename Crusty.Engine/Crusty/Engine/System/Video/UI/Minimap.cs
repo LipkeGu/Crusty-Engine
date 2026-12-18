@@ -23,11 +23,15 @@ namespace Crusty.Engine
 		private int _texId;
 		private bool _mapBuilt;
 
-		/// <summary>Kantenlaenge der Minimap in Pixeln.</summary>
-		public int Size { get; set; } = 150;
+		/// <summary>Kantenlaenge der Minimap als Anteil der kleineren Fensterdimension.</summary>
+		public float SizeFraction { get; set; } = 0.10f;
 
-		/// <summary>Abstand zum Fensterrand in Pixeln.</summary>
-		public int Margin { get; set; } = 12;
+		/// <summary>Mindest-/Maximalgroesse in Pixeln.</summary>
+		public int MinSize { get; set; } = 64;
+		public int MaxSize { get; set; } = 320;
+
+		/// <summary>Abstand zum Fensterrand als Anteil der Kartenkante.</summary>
+		public float MarginFraction { get; set; } = 0.08f;
 
 		public Minimap()
 		{
@@ -76,7 +80,9 @@ namespace Crusty.Engine
 			if (terrain == null || width <= 0 || height <= 0)
 				return;
 
-			var mapSize = Math.Min(Size, Math.Min(width, height) / 3);
+			// Quadratisch, 10 % der kleineren Fensterdimension
+			var mapSize = Math.Clamp((int)(Math.Min(width, height) * SizeFraction), MinSize, MaxSize);
+			var margin = Math.Max(4, (int)(mapSize * MarginFraction));
 
 			if (!_mapBuilt)
 			{
@@ -86,10 +92,10 @@ namespace Crusty.Engine
 
 			// NDC-Rechteck fuer die obere rechte Ecke.
 			// NDC-Y zeigt nach oben: Bildzeile 0 (oben) -> +1.
-			var left = (float)(width - mapSize - Margin) / width * 2.0f - 1.0f;
-			var right = (float)(width - Margin) / width * 2.0f - 1.0f;
-			var top = 1.0f - (float)Margin / height * 2.0f;
-			var bottom = 1.0f - (float)(Margin + mapSize) / height * 2.0f;
+			var left = (float)(width - mapSize - margin) / width * 2.0f - 1.0f;
+			var right = (float)(width - margin) / width * 2.0f - 1.0f;
+			var top = 1.0f - (float)margin / height * 2.0f;
+			var bottom = 1.0f - (float)(margin + mapSize) / height * 2.0f;
 
 			// Das Quad laeuft von 0..1 -> Offset ist die linke untere Ecke.
 			var offset = new Vector2(left, bottom);
