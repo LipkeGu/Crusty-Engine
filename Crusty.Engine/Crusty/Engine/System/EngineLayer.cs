@@ -65,7 +65,12 @@ namespace Crusty.Engine
 			CursorState = CursorState.Grabbed;
 
 			GUIWIndows.Add("main0", new Window("OpenGL Info", openGL_GUI_Content));
-			GUIWIndows.Add("minimap", new Window("Minimap", () => Minimap?.DrawImGui()));
+			var minimapWindow = new Window("Minimap", () => Minimap?.DrawImGui())
+			{
+				// kein AlwaysAutoResize -> Fenster ist frei skalierbar
+				Flags = ImGuiWindowFlags.AlwaysUseWindowPadding
+			};
+			GUIWIndows.Add("minimap", minimapWindow);
 
 			GUIWIndows.Add("main1", new Window("Crusty Engine", () =>
 			{

@@ -114,8 +114,14 @@ namespace Crusty.Engine
 			ImGui.SetWindowPos(
 				new System.Numerics.Vector2(io.DisplaySize.X - ImageSize - 24.0f, 24.0f),
 				ImGuiCond.FirstUseEver);
+			ImGui.SetWindowSize(
+				new System.Numerics.Vector2(ImageSize + 16.0f, ImageSize + 32.0f),
+				ImGuiCond.FirstUseEver);
 
-			ImGui.Image(new IntPtr(_textureId), new System.Numerics.Vector2(ImageSize, ImageSize));
+			// Bild fuellt das Fenster (quadratisch) -> Fenster ist resizable
+			var avail = ImGui.GetContentRegionAvail();
+			var size = Math.Max(32.0f, Math.Min(avail.X, avail.Y));
+			ImGui.Image(new IntPtr(_textureId), new System.Numerics.Vector2(size, size));
 		}
 
 		private void BuildHeightCache(Terrain terrain)
