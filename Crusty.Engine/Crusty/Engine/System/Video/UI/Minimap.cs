@@ -22,6 +22,8 @@ namespace Crusty.Engine
 
 		private int _texId;
 		private bool _mapBuilt;
+		private float _worldWidth = 1.0f;
+		private float _worldHeight = 1.0f;
 
 		/// <summary>Kantenlaenge der Minimap als Anteil der kleineren Fensterdimension.</summary>
 		public float SizeFraction { get; set; } = 0.10f;
@@ -32,6 +34,9 @@ namespace Crusty.Engine
 
 		/// <summary>Abstand zum Fensterrand als Anteil der Kartenkante.</summary>
 		public float MarginFraction { get; set; } = 0.08f;
+
+		/// <summary>Weltgroesse des Ausschnitts um die Kamera herum (z.B. 256 Einheiten).</summary>
+		public float ViewSizeWorld { get; set; } = 256.0f;
 
 		public Minimap()
 		{
@@ -97,9 +102,22 @@ namespace Crusty.Engine
 			var top = 1.0f - (float)margin / height * 2.0f;
 			var bottom = 1.0f - (float)(margin + mapSize) / height * 2.0f;
 
-			// Das Quad laeuft von 0..1 -> Offset ist die linke untere Ecke.
-			var offset = new Vector2(left, bottom);
-			var scale = new Vector2(right - left, top - bottom);
+			// Quad-Eckpunkte direkt in NDC (keine Uniforms -> keine Konventionsfallen)
+			UpdatePositions(left, bottom, right, top);
+
+			// Ausschnitt: 256x256 Welt-Einheiten um die Kamera
+			var worldW = Math.Max(1, terrain.Width);
+			var worldH = Math.Max(1, terrain.Height);
+			_worldWidth = worldW;
+			_worldHeight = worldH;
+			var viewSize = Math.Min(ViewSizeWorld, Math.Min(worldW, worldH));
+
+			var du = viewSize / worldW;
+			var dv = viewSize / worldH;
+			var u0 = Math.Clamp(cameraPosition.X / worldW - du / 2.0f, 0.0f, 1.0f - du);
+			var v0 = Math.Clamp(cameraPosition.Z / worldH - dv / 2.0f, 0.0f, 1.0f - dv);
+
+			UpdateTexCoords(u0, v0, du, dv);
 
 			GL.Enable(EnableCap.Blend);
 			GL.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
@@ -108,16 +126,12 @@ namespace Crusty.Engine
 			GL.ActiveTexture(TextureUnit.Texture0);
 			GL.BindTexture(TextureTarget.Texture2D, _texId);
 
-			_mapShader.Use();
-			_mapShader.Set_Vec2("uOffset", offset);
-			_mapShader.Set_Vec2("uScale", scale);
 			_quad.Draw(_mapShader);
-			_mapShader.Unuse();
 
 			GL.BindTexture(TextureTarget.Texture2D, 0);
 
-			// Kamera-Marker
-			DrawCameraMarker(terrain, cameraPosition, cameraForward, left, bottom, right, top);
+			// Kamera-Marker (im Ausschnitt)
+			DrawCameraMarker(cameraPosition, cameraForward, u0, v0, du, dv, left, bottom, right, top);
 
 			GL.Disable(EnableCap.Blend);
 		}
@@ -175,16 +189,47 @@ namespace Crusty.Engine
 			GL.BindTexture(TextureTarget.Texture2D, 0);
 		}
 
-		/// <summary>Kamera-Marker (Dreieck) im Minimap-Quadrat.</summary>
-		private void DrawCameraMarker(Terrain terrain, Vector3 cameraPosition, Vector3 cameraForward,
+		/// <summary>Quad-Eckpunkte in NDC (oben rechts) setzen.</summary>
+		private void UpdatePositions(float left, float bottom, float right, float top)
+		{
+			var pos = new List<Vector2>
+			{
+				new Vector2(left, bottom),
+				new Vector2(left, top),
+				new Vector2(right, top),
+				new Vector2(left, bottom),
+				new Vector2(right, top),
+				new Vector2(right, bottom),
+			};
+
+			_quad.VertexBuffers[0].Update(pos);
+		}
+
+		/// <summary>TexCoords auf das Ausschnitt-Fenster (u0/v0 + Groesse du/dv) setzen.</summary>
+		private void UpdateTexCoords(float u0, float v0, float du, float dv)
+		{
+			// Vertexreihenfolge des Quads: (0,0) (0,1) (1,1) (0,0) (1,1) (1,0)
+			var uv = new List<Vector2>
+			{
+				new Vector2(u0, v0),
+				new Vector2(u0, v0 + dv),
+				new Vector2(u0 + du, v0 + dv),
+				new Vector2(u0, v0),
+				new Vector2(u0 + du, v0 + dv),
+				new Vector2(u0 + du, v0),
+			};
+
+			_quad.VertexBuffers[1].Update(uv);
+		}
+
+		/// <summary>Kamera-Marker (Dreieck) im Minimap-Quadrat (Ausschnitt u0/v0/du/dv).</summary>
+		private void DrawCameraMarker(Vector3 cameraPosition, Vector3 cameraForward,
+			float u0, float v0, float du, float dv,
 			float left, float bottom, float right, float top)
 		{
-			var worldWidth = Math.Max(1, terrain.Width);
-			var worldHeight = Math.Max(1, terrain.Height);
-
-			// Weltposition -> 0..1 im Kartenausschnitt
-			var u = (float)(cameraPosition.X / worldWidth);
-			var v = (float)(cameraPosition.Z / worldHeight);
+			// Weltposition -> 0..1 innerhalb des Ausschnitts
+			var u = (float)((cameraPosition.X / Math.Max(1, _worldWidth) - u0) / du);
+			var v = (float)((cameraPosition.Z / Math.Max(1, _worldHeight) - v0) / dv);
 
 			var forward = new Vector2(cameraForward.X, cameraForward.Z);
 			if (forward.LengthSquared > 0.0001f)
