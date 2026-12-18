@@ -140,9 +140,48 @@ namespace Crusty.Engine
 			Input.SetMousePosition(Camera.RayPosition, cursorPosition);
 		}
 
+		private Model _pathMarker;
+		private Vector3? _pathStart;
+
+		/// <summary>Rechnet den Klick auf einen Terrainpunkt und startet ggf. die A*-Suche.</summary>
 		public void OnMouseDown(bool pressed, CursorPosition position, MouseButton button)
 		{
 			Input.SetState(button, position, Camera.RayPosition, pressed);
+
+			if (!pressed)
+				return;
+
+			var direction = Functions.Unproject(position, Camera.Width, Camera.Height,
+				Camera.ProjectionMatrix, Camera.ViewMatrix);
+			var cameraPosition = (Camera as Camera)?.Position ?? Vector3.Zero;
+
+			if (!EngineWorld.RayCastTerrain(cameraPosition, direction, out var hit))
+				return;
+
+			Camera.RayPosition = hit;
+
+			if (button == MouseButton.Left)
+				_pathStart = hit;
+			else if (button == MouseButton.Right && _pathStart.HasValue)
+				ShowPath(_pathStart.Value, hit);
+		}
+
+		private void ShowPath(Vector3 start, Vector3 goal)
+		{
+			var path = AStar.FindPath(EngineWorld.Terrain, start, goal);
+			Console.WriteLine($"[D] A*: {path.Count} waypoints ({start.X:F0},{start.Z:F0}) -> ({goal.X:F0},{goal.Z:F0})");
+
+			if (path.Count == 0)
+				return;
+
+			_pathMarker ??= new PathMarker(0.6f);
+
+			var transforms = new List<Matrix4>();
+			var stride = Math.Max(1, path.Count / 60);
+			for (var i = 0; i < path.Count; i += stride)
+				transforms.Add(Functions.CreateTransformationMatrix(path[i] + new Vector3(0.0f, 0.6f, 0.0f), Vector3.Zero, Vector3.One));
+
+			EngineWorld.Models.Add(_pathMarker, transforms);
 		}
 
 		public void OnMouseUp(bool pressed, CursorPosition position, MouseButton button)
