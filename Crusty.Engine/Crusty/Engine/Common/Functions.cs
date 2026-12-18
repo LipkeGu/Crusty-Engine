@@ -53,13 +53,16 @@ namespace Crusty.Engine.Common
 
 		public static Matrix4 CreateTransformationMatrix(Vector3 position, Vector3 rotation, Vector3 scale)
 		{
+			// OpenTK-Matrizen sind Zeilenvektoren (v' = v * M): erst skalieren,
+			// dann rotieren, dann verschieben. Vorher stand T zuerst -> bei
+			// Scale != 1 wurde die Position mit skaliert.
 			var model = Matrix4.Identity;
-			
-			model *= Matrix4.CreateTranslation(position);
-			model *= Matrix4.CreateRotationX(rotation.X);
-			model *= Matrix4.CreateRotationY(rotation.Y);
-			model *= Matrix4.CreateRotationZ(rotation.Z);
+
 			model *= Matrix4.CreateScale(scale);
+			model *= Matrix4.CreateRotationZ(rotation.Z);
+			model *= Matrix4.CreateRotationY(rotation.Y);
+			model *= Matrix4.CreateRotationX(rotation.X);
+			model *= Matrix4.CreateTranslation(position);
 			
 			return model;
 		}

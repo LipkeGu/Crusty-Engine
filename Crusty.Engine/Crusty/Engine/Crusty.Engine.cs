@@ -24,8 +24,6 @@ namespace Crusty.Engine
 		GameWorldTime WorldTime = new GameWorldTime();
 		EngineWorld EngineWorld;
 
-		Models.Models Models = new Models.Models();
-
 		public ICamera Camera;
 
 		public void PreloadModels(ref ITerrain terrain)
@@ -41,6 +39,12 @@ namespace Crusty.Engine
 				var num_Pos = modelInfo.IniReadValue("Global", "Positions");
 				var numPositions = int.Parse(num_Pos);
 
+				// Optionale Groesse aus der ini (z.B. "Scale=100"), Default 1.
+				var modelScale = new Vector3(1);
+				var scaleText = modelInfo.IniReadValue("Global", "Scale");
+				if (float.TryParse(scaleText, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var parsedScale) && parsedScale > 0f)
+					modelScale = new Vector3(parsedScale);
+
 				for (var iP = 0; iP < numPositions; iP++)
 				{
 					var positionParts = modelInfo.IniReadValue("Positions", string.Format("Position{0}", iP)).Split(";");
@@ -49,12 +53,12 @@ namespace Crusty.Engine
 					modelPosition.Y = terrain.QueryHeightAt((int)modelPosition.X, (int)modelPosition.Z);
 
 					var transform = Functions.CreateTransformationMatrix(modelPosition,
-						new Vector3(0.0f), new Vector3(1));
+						new Vector3(0.0f), modelScale);
 
 					transforms.Add(transform);
 				}
 
-				Models.Add(new OBJLoader(name), transforms);
+				EngineWorld.Models.Add(new OBJLoader(name), transforms);
 			}
 		}
 
@@ -96,6 +100,9 @@ namespace Crusty.Engine
 			EngineWorld = new EngineWorld();
 			WorldTime = new GameWorldTime();
 
+			var terrain = EngineWorld.Terrain;
+			PreloadModels(ref terrain);
+
 			Camera = new Camera(new Vector3(EngineWorld.Terrain.Width / 2, 6.0f, EngineWorld.Terrain.Height / 2));
 			Camera.OnResize(width, height, EngineWorld.Skybox.Size * 1.5f);
 		}
@@ -112,7 +119,6 @@ namespace Crusty.Engine
 			EngineWorld.Update(deltatime, Input.RayPosition);
 			WorldTime.Update();
 
-			Models.Update(EngineWorld.Terrain, deltatime);
 			Camera.Update(EngineWorld.Terrain, deltatime);
 		}
 
@@ -158,13 +164,12 @@ namespace Crusty.Engine
 		public void Dispose()
 		{
 			EngineWorld.Dispose();
-			Models.Dispose();
 		}
 
 		public void OnUnload()
 		{
 			Input.Stop();
-			Models.CleanUp();
+			EngineWorld.Models.CleanUp();
 		}
 	}
 }

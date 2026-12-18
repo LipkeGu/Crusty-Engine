@@ -1,24 +1,17 @@
-﻿using System;
-using System.Runtime.InteropServices;
+using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Text;
 
 namespace Ini
 {
 	/// <summary>
-	/// Create a New INI file to store or load data
+	/// Sehr einfacher INI-Leser/Schreiber. Frueher ueber kernel32-P/Invoke
+	/// (GetPrivateProfileString) - das laeuft nur unter Windows.
 	/// </summary>
 	public class IniFile
 	{
 		public string path;
-
-		[DllImport("kernel32")]
-		private static extern long WritePrivateProfileString(string section,
-			string key, string val, string filePath);
-
-		[DllImport("kernel32")]
-		private static extern int GetPrivateProfileString(string section,
-				 string key, string def, StringBuilder retVal,
-			int size, string filePath);
 
 		public IniFile(string INIPath)
 		{
@@ -27,16 +20,82 @@ namespace Ini
 
 		public void IniWriteValue(string Section, string Key, string Value)
 		{
-			WritePrivateProfileString(Section, Key, Value, this.path);
+			var lines = File.Exists(path) ? new List<string>(File.ReadAllLines(path)) : new List<string>();
+			var sectionStart = -1;
+			var sectionEnd = lines.Count;
+
+			for (var i = 0; i < lines.Count; i++)
+			{
+				var line = lines[i].Trim();
+				if (line.StartsWith("[") && line.EndsWith("]"))
+				{
+					if (sectionStart >= 0)
+					{
+						sectionEnd = i;
+						break;
+					}
+					if (string.Equals(line.Substring(1, line.Length - 2).Trim(), Section, StringComparison.OrdinalIgnoreCase))
+						sectionStart = i;
+				}
+			}
+
+			if (sectionStart < 0)
+			{
+				lines.Add($"[{Section}]");
+				lines.Add($"{Key}={Value}");
+			}
+			else
+			{
+				var replaced = false;
+				for (var i = sectionStart + 1; i < sectionEnd; i++)
+				{
+					var idx = lines[i].IndexOf('=');
+					if (idx < 0)
+						continue;
+					if (string.Equals(lines[i].Substring(0, idx).Trim(), Key, StringComparison.OrdinalIgnoreCase))
+					{
+						lines[i] = $"{Key}={Value}";
+						replaced = true;
+						break;
+					}
+				}
+				if (!replaced)
+					lines.Insert(sectionEnd, $"{Key}={Value}");
+			}
+
+			File.WriteAllLines(path, lines);
 		}
 
 		public string IniReadValue(string Section, string Key)
 		{
-			StringBuilder temp = new StringBuilder(255);
-			int i = GetPrivateProfileString(Section, Key, "", temp,
-											255, this.path);
-			return temp.ToString();
+			if (!File.Exists(path))
+				return "";
 
+			var inSection = false;
+			foreach (var raw in File.ReadAllLines(path))
+			{
+				var line = raw.Trim();
+				if (line.Length == 0 || line.StartsWith(";") || line.StartsWith("#"))
+					continue;
+
+				if (line.StartsWith("[") && line.EndsWith("]"))
+				{
+					inSection = string.Equals(line.Substring(1, line.Length - 2).Trim(), Section, StringComparison.OrdinalIgnoreCase);
+					continue;
+				}
+
+				if (!inSection)
+					continue;
+
+				var idx = line.IndexOf('=');
+				if (idx < 0)
+					continue;
+
+				if (string.Equals(line.Substring(0, idx).Trim(), Key, StringComparison.OrdinalIgnoreCase))
+					return line.Substring(idx + 1).Trim();
+			}
+
+			return "";
 		}
 	}
 }

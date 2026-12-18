@@ -146,7 +146,7 @@ namespace Crusty.Engine
 				shader.Use();
 
 			Bind();
-			
+
 			if (indicesCount == 0)
 				GL.DrawArrays(PrimitiveType.Triangles, 0, VerticeCount);
 			else
@@ -174,7 +174,9 @@ namespace Crusty.Engine
 			shader.Set_Mat4("viewMatrix", viewMatrix);
 			shader.Set_Mat4("modelMatrix", transform);
 
+
 			Draw();
+
 
 			shader.Unuse();
 		}

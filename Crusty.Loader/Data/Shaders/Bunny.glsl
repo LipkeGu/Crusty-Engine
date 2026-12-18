@@ -1,17 +1,15 @@
 #type vertex
 #version ##GL_VERSION##0 core
-const int MAX_MODELS = 128;
-
 layout(location = 0) in vec3 Position;
 layout(location = 1) in vec2 TexCoords;
 layout(location = 2) in vec3 Normals;
 
 uniform mat4 projMatrix;
 uniform mat4 viewMatrix;
-uniform mat4 modelMatrix[MAX_MODELS];
+uniform mat4 modelMatrix;
 
 void main() {
-	gl_Position = projMatrix * viewMatrix * modelMatrix[gl_InstanceID] * vec4(Position, 1.0f);
+	gl_Position = projMatrix * viewMatrix * modelMatrix * vec4(Position, 1.0f);
 }
 
 #type fragment
