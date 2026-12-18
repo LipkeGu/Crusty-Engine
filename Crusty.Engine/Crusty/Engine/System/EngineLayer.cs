@@ -19,6 +19,7 @@ namespace Crusty.Engine
 	public class EngineLayer : GameWindow, IDisposable
 	{
 		private ImGuiController ImGuiController;
+		private Minimap Minimap;
 		public static Dictionary<string, IControl> GUIWIndows = new Dictionary<string, IControl>();
 
 		public static CrustyEngine Engine { get; set; }
@@ -80,6 +81,7 @@ namespace Crusty.Engine
 		{
 			Engine.Dispose();
 			FrameBuffer.Dispose();
+			Minimap?.Dispose();
 			base.Dispose();
 		}
 
@@ -120,6 +122,7 @@ namespace Crusty.Engine
 			MousePosition = new Vector2(ClientSize.X / 2f, ClientSize.Y / 2f);
 			ImGuiController = new ImGuiController(Width, Height);
 			FrameBuffer = new FrameBuffer(Width, Height);
+			Minimap = new Minimap();
 			base.OnLoad();
 		}
 
@@ -169,6 +172,9 @@ namespace Crusty.Engine
 		{
 			deltaTime = e.Time;
 			FrameBuffer.Render(Engine.Render, deltaTime, Engine.Enabled);
+
+			// Minimap oben rechts (nach der Szene, vor ImGui)
+			Minimap?.Render(Engine.Terrain, Engine.CameraPosition, Engine.CameraForward, Width, Height);
 
 			foreach (var item in GUIWIndows.Values)
 				item.Draw();

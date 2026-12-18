@@ -11,6 +11,9 @@ namespace Crusty.Engine
 	public class Camera : MoveAble, ICamera 
 	{
 		Vector3 front = -Vector3.UnitZ;
+
+		/// <summary>Blickrichtung der Kamera (wird bei jedem Update neu berechnet).</summary>
+		public Vector3 Front => front;
 		private float _yaw = 0.0f;
 		private float _pitch = 0.0f;
 

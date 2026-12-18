@@ -1,0 +1,218 @@
+using System;
+using System.Collections.Generic;
+using OpenTK;
+using OpenTK.Graphics.OpenGL4;
+using OpenTK.Mathematics;
+using Crusty.Engine.Models;
+
+namespace Crusty.Engine
+{
+	/// <summary>
+	/// Minimap oben rechts: Hoehenkarte des Terrains (CPU-seitig erzeugt) mit
+	/// Kamera-Marker. Wird als 2D-Overlay in NDC gezeichnet - ohne Matrizen,
+	/// damit keine Konventionen dazwischenfunken.
+	/// </summary>
+	public class Minimap : IDisposable
+	{
+		private readonly Shader _mapShader = new Shader();
+		private readonly Shader _markerShader = new Shader();
+
+		private readonly VertexArray _quad = new VertexArray();
+		private readonly VertexArray _marker = new VertexArray();
+
+		private int _texId;
+		private bool _mapBuilt;
+
+		/// <summary>Kantenlaenge der Minimap in Pixeln.</summary>
+		public int Size { get; set; } = 150;
+
+		/// <summary>Abstand zum Fensterrand in Pixeln.</summary>
+		public int Margin { get; set; } = 12;
+
+		public Minimap()
+		{
+			_mapShader.Create("Data/Shaders/Minimap.glsl");
+			_markerShader.Create("Data/Shaders/MinimapMarker.glsl");
+
+			// Quad in 0..1, Position und TexCoord identisch
+			_quad.Create();
+			// TexCoords: Zeile 0 der Textur (z=0) soll oben in der Karte liegen.
+			_quad.Upload(new List<Vector2>
+			{
+				new Vector2(0.0f, 0.0f),
+				new Vector2(0.0f, 1.0f),
+				new Vector2(1.0f, 1.0f),
+
+				new Vector2(0.0f, 0.0f),
+				new Vector2(1.0f, 1.0f),
+				new Vector2(1.0f, 0.0f),
+			});
+			_quad.Upload(new List<Vector2>
+			{
+				new Vector2(0.0f, 1.0f),
+				new Vector2(0.0f, 0.0f),
+				new Vector2(1.0f, 0.0f),
+
+				new Vector2(0.0f, 1.0f),
+				new Vector2(1.0f, 0.0f),
+				new Vector2(1.0f, 1.0f),
+			});
+
+			// Marker: eigenes VAO mit einem Vertexbuffer (Position)
+			_marker.Create();
+			_marker.Upload(new List<Vector2>
+			{
+				new Vector2(0.0f, 0.0f),
+				new Vector2(0.0f, 0.0f),
+				new Vector2(0.0f, 0.0f),
+			});
+
+			GL.GenTextures(1, out _texId);
+		}
+
+		/// <summary>Zeichnet die Minimap in die obere rechte Ecke des Fensters.</summary>
+		public void Render(Terrain terrain, Vector3 cameraPosition, Vector3 cameraForward, int width, int height)
+		{
+			if (terrain == null || width <= 0 || height <= 0)
+				return;
+
+			var mapSize = Math.Min(Size, Math.Min(width, height) / 3);
+
+			if (!_mapBuilt)
+			{
+				BuildHeightTexture(terrain);
+				_mapBuilt = true;
+			}
+
+			// NDC-Rechteck fuer die obere rechte Ecke.
+			// NDC-Y zeigt nach oben: Bildzeile 0 (oben) -> +1.
+			var left = (float)(width - mapSize - Margin) / width * 2.0f - 1.0f;
+			var right = (float)(width - Margin) / width * 2.0f - 1.0f;
+			var top = 1.0f - (float)Margin / height * 2.0f;
+			var bottom = 1.0f - (float)(Margin + mapSize) / height * 2.0f;
+
+			// Das Quad laeuft von 0..1 -> Offset ist die linke untere Ecke.
+			var offset = new Vector2(left, bottom);
+			var scale = new Vector2(right - left, top - bottom);
+
+			GL.Enable(EnableCap.Blend);
+			GL.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
+
+			// Karte
+			GL.ActiveTexture(TextureUnit.Texture0);
+			GL.BindTexture(TextureTarget.Texture2D, _texId);
+
+			_mapShader.Use();
+			_mapShader.Set_Vec2("uOffset", offset);
+			_mapShader.Set_Vec2("uScale", scale);
+			_quad.Draw(_mapShader);
+			_mapShader.Unuse();
+
+			GL.BindTexture(TextureTarget.Texture2D, 0);
+
+			// Kamera-Marker
+			DrawCameraMarker(terrain, cameraPosition, cameraForward, left, bottom, right, top);
+
+			GL.Disable(EnableCap.Blend);
+		}
+
+		/// <summary>Hoehenkarte des Terrains als Textur (RGBA, runtergerechnet).</summary>
+		private void BuildHeightTexture(Terrain terrain)
+		{
+			const int resolution = 256;
+
+			var width = Math.Max(1, terrain.Width);
+			var height = Math.Max(1, terrain.Height);
+
+			float min = float.MaxValue;
+			float max = float.MinValue;
+			foreach (var row in terrain.Heights.Values)
+			{
+				foreach (var h in row.Values)
+				{
+					if (h < min) min = h;
+					if (h > max) max = h;
+				}
+			}
+			if (min > max)
+			{
+				min = 0;
+				max = 1;
+			}
+
+			var pixels = new byte[resolution * resolution * 4];
+			for (var y = 0; y < resolution; y++)
+			{
+				for (var x = 0; x < resolution; x++)
+				{
+					var tx = Math.Clamp((int)((double)x / resolution * width), 0, width - 1);
+					var tz = Math.Clamp((int)((double)y / resolution * height), 0, height - 1);
+
+					var h = terrain.QueryHeightAt(tx, tz);
+					var value = (float)Math.Clamp((h - min) / Math.Max(0.0001f, max - min), 0.0f, 1.0f);
+
+					var idx = (y * resolution + x) * 4;
+					pixels[idx + 0] = (byte)(40 + value * 215);
+					pixels[idx + 1] = (byte)(70 + value * 185);
+					pixels[idx + 2] = (byte)(120 - value * 60);
+					pixels[idx + 3] = 255;
+				}
+			}
+
+			GL.BindTexture(TextureTarget.Texture2D, _texId);
+			GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.Rgba8, resolution, resolution, 0,
+				PixelFormat.Rgba, PixelType.UnsignedByte, pixels);
+			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)All.Linear);
+			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)All.Linear);
+			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.ClampToEdge);
+			GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
+			GL.BindTexture(TextureTarget.Texture2D, 0);
+		}
+
+		/// <summary>Kamera-Marker (Dreieck) im Minimap-Quadrat.</summary>
+		private void DrawCameraMarker(Terrain terrain, Vector3 cameraPosition, Vector3 cameraForward,
+			float left, float bottom, float right, float top)
+		{
+			var worldWidth = Math.Max(1, terrain.Width);
+			var worldHeight = Math.Max(1, terrain.Height);
+
+			// Weltposition -> 0..1 im Kartenausschnitt
+			var u = (float)(cameraPosition.X / worldWidth);
+			var v = (float)(cameraPosition.Z / worldHeight);
+
+			var forward = new Vector2(cameraForward.X, cameraForward.Z);
+			if (forward.LengthSquared > 0.0001f)
+				forward = forward.Normalized();
+			else
+				forward = new Vector2(1.0f, 0.0f);
+
+			var sideways = new Vector2(-forward.Y, forward.X);
+			const float size = 0.035f;
+
+			var tip = new Vector2(u, v) + forward * size * 1.8f;
+			var leftWing = new Vector2(u, v) - forward * size + sideways * size;
+			var rightWing = new Vector2(u, v) - forward * size - sideways * size;
+
+			// Kartenausschnitt -> NDC
+			var p0 = new Vector2(left + tip.X * (right - left), bottom + tip.Y * (top - bottom));
+			var p1 = new Vector2(left + leftWing.X * (right - left), bottom + leftWing.Y * (top - bottom));
+			var p2 = new Vector2(left + rightWing.X * (right - left), bottom + rightWing.Y * (top - bottom));
+
+			// Vertexbuffer des Markers aktualisieren (Positionen liegen in NDC)
+			_marker.VertexBuffers[0].Update(new List<Vector2> { p0, p1, p2 });
+
+			_markerShader.Use();
+			_marker.Draw(_markerShader);
+			_markerShader.Unuse();
+		}
+
+		public void Dispose()
+		{
+			GL.DeleteTexture(_texId);
+			_quad.Dispose();
+			_marker.Dispose();
+			_mapShader.Dispose();
+			_markerShader.Dispose();
+		}
+	}
+}

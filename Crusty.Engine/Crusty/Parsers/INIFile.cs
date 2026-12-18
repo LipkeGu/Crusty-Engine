@@ -1,101 +1,167 @@
+﻿/*
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+You should have received a copy of the GNU General Public License
+along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+// netbootd nutzt ImplicitUsings, Crusty.Engine nicht -> explizit:
 using System;
 using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
 using System.IO;
-using System.Text;
+using System.Linq;
 
 namespace Ini
 {
 	/// <summary>
-	/// Sehr einfacher INI-Leser/Schreiber. Frueher ueber kernel32-P/Invoke
-	/// (GetPrivateProfileString) - das laeuft nur unter Windows.
+	/// INI-Leser/-Schreiber, uebernommen aus dem netbootd-Projekt
+	/// (Netbootd.Common/Netboot/Parser/INFFile.cs, GPL-3.0).
 	/// </summary>
-	public class IniFile
+	public class INIFile
 	{
-		public string path;
+		Dictionary<string, Dictionary<string, string>> Sections = [];
 
-		public IniFile(string INIPath)
+		string FilePath = string.Empty;
+		bool isOpen = false;
+
+		public INIFile(string filePath)
+			=> FilePath = filePath;
+
+		public bool Open(bool ReplaceDuplicates = true)
 		{
-			path = INIPath;
-		}
+			if (!File.Exists(FilePath))
+				return false;
 
-		public void IniWriteValue(string Section, string Key, string Value)
-		{
-			var lines = File.Exists(path) ? new List<string>(File.ReadAllLines(path)) : new List<string>();
-			var sectionStart = -1;
-			var sectionEnd = lines.Count;
-
-			for (var i = 0; i < lines.Count; i++)
+			using (var reader = new StreamReader(FilePath))
 			{
-				var line = lines[i].Trim();
-				if (line.StartsWith("[") && line.EndsWith("]"))
+				isOpen = true;
+				var sectionName = string.Empty;
+
+				while (!reader.EndOfStream)
 				{
-					if (sectionStart >= 0)
-					{
-						sectionEnd = i;
-						break;
-					}
-					if (string.Equals(line.Substring(1, line.Length - 2).Trim(), Section, StringComparison.OrdinalIgnoreCase))
-						sectionStart = i;
-				}
-			}
+					var line = reader.ReadLine().Trim();
 
-			if (sectionStart < 0)
-			{
-				lines.Add($"[{Section}]");
-				lines.Add($"{Key}={Value}");
-			}
-			else
-			{
-				var replaced = false;
-				for (var i = sectionStart + 1; i < sectionEnd; i++)
-				{
-					var idx = lines[i].IndexOf('=');
-					if (idx < 0)
+					if (string.IsNullOrEmpty(line))
 						continue;
-					if (string.Equals(lines[i].Substring(0, idx).Trim(), Key, StringComparison.OrdinalIgnoreCase))
+
+					while (line.Contains("  "))
+						line = line.Replace("  ", " ");
+
+					if (line.StartsWith('['))
 					{
-						lines[i] = $"{Key}={Value}";
-						replaced = true;
-						break;
+						sectionName = line.Substring(1, line.IndexOf(']') - 1);
+
+						if (!Sections.ContainsKey(sectionName))
+							Sections.Add(sectionName, []);
+					}
+					else
+					{
+						var value = string.Empty;
+						var key = string.Empty;
+
+						if (line.Contains('='))
+						{
+							var lineParts = line.Split('=');
+							key = lineParts[0].Trim();
+							value = lineParts[1].Trim();
+						}
+						else
+						{
+							/*
+							 *  Windows NT Setup (dosnet.inf) example:
+							 *  
+							 *	[ServicesToStopInstallation]
+							 *	d,winnt32u.dll,UnsupportedArchitectureCheck,,1
+							 *	d,winntupg\boscomp.dll,BosHardBlockCheck,,0
+							 *	d,winntupg\ntdsupg,DsUpgradeCompatibilityCheck,,0,1
+							 *
+							 * Solution Read and return as Key ...
+							 */
+
+							key = line;
+							value = string.Empty;
+						}
+
+						if (!Sections[sectionName].ContainsKey(key))
+							Sections[sectionName].Add(key, value);
+						else
+							if (ReplaceDuplicates)
+								Sections[sectionName][key] = value;
 					}
 				}
-				if (!replaced)
-					lines.Insert(sectionEnd, $"{Key}={Value}");
+
+				reader.Close();
 			}
 
-			File.WriteAllLines(path, lines);
+			return true;
 		}
 
-		public string IniReadValue(string Section, string Key)
+		public void Dump()
 		{
-			if (!File.Exists(path))
-				return "";
-
-			var inSection = false;
-			foreach (var raw in File.ReadAllLines(path))
+			foreach (var section in Sections)
 			{
-				var line = raw.Trim();
-				if (line.Length == 0 || line.StartsWith(";") || line.StartsWith("#"))
-					continue;
+				Console.WriteLine($"[{section.Key}]");
 
-				if (line.StartsWith("[") && line.EndsWith("]"))
+				foreach (var value in section.Value)
+					Console.WriteLine($"{value.Key} = {value.Value}");
+
+				Console.WriteLine("");
+			}
+		}
+
+		public bool HasSection(string section)
+			=> Sections.ContainsKey(section);
+
+		public string GetValue(string section, string key, string defaultValue = "")
+		{
+			var value = Sections[section][key];
+			return !string.IsNullOrEmpty(value) ? value : defaultValue;
+		}
+
+		public void SetValue(string section, string key, string value)
+		{
+			if (!Sections.ContainsKey(section))
+				Sections.Add(section, []);
+
+			if (!Sections[section].TryAdd(key, value))
+				Sections[section][key] = value;
+		}
+
+		public void SetValues(Dictionary<string, Dictionary<string, string>> data)
+		{
+			Sections = data;
+			Commit();
+		}
+
+		public void Commit()
+		{
+			using (var sw = new StreamWriter(FilePath))
+			{
+				sw.AutoFlush = true;
+				sw.NewLine = "\r\n";
+
+				foreach (var section in Sections)
 				{
-					inSection = string.Equals(line.Substring(1, line.Length - 2).Trim(), Section, StringComparison.OrdinalIgnoreCase);
-					continue;
+					sw.WriteLine($"[{section.Key}]");
+
+					foreach (var value in section.Value)
+						sw.WriteLine($"{value.Key} = {value.Value}");
+
+					sw.WriteLine("");
 				}
 
-				if (!inSection)
-					continue;
-
-				var idx = line.IndexOf('=');
-				if (idx < 0)
-					continue;
-
-				if (string.Equals(line.Substring(0, idx).Trim(), Key, StringComparison.OrdinalIgnoreCase))
-					return line.Substring(idx + 1).Trim();
+				sw.Close();
 			}
-
-			return "";
 		}
+
+		public List<string> GetSectionKeys(string section)
+			=> Sections[section].Keys.ToList();
 	}
 }

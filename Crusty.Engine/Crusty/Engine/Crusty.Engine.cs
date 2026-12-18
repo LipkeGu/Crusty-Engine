@@ -26,6 +26,15 @@ namespace Crusty.Engine
 
 		public ICamera Camera;
 
+		/// <summary>Terrain der Welt (fuer die Minimap).</summary>
+		public Models.Terrain Terrain => EngineWorld?.Terrain as Models.Terrain;
+
+		/// <summary>Welposition der Kamera.</summary>
+		public Vector3 CameraPosition => (Camera as Camera)?.Position ?? Vector3.Zero;
+
+		/// <summary>Blickrichtung der Kamera.</summary>
+		public Vector3 CameraForward => (Camera as Camera)?.Front ?? Vector3.UnitZ;
+
 		public void PreloadModels(ref ITerrain terrain)
 		{
 			var path = Path.Combine(Directory.GetCurrentDirectory(), Path.Combine("Data", "Models"));
@@ -33,21 +42,26 @@ namespace Crusty.Engine
 
 			for (var i = 0; i < files.Count; i++)
 			{
-				var modelInfo = new Ini.IniFile(files[i].FullName);
+				var modelInfo = new Ini.INIFile(files[i].FullName);
+				if (!modelInfo.Open())
+					continue;
+
 				var transforms = new List<Matrix4>();
-				var name = modelInfo.IniReadValue("Global", "Name");
-				var num_Pos = modelInfo.IniReadValue("Global", "Positions");
+				var name = modelInfo.GetValue("Global", "Name");
+				var num_Pos = modelInfo.GetValue("Global", "Positions");
 				var numPositions = int.Parse(num_Pos);
 
 				// Optionale Groesse aus der ini (z.B. "Scale=100"), Default 1.
 				var modelScale = new Vector3(1);
-				var scaleText = modelInfo.IniReadValue("Global", "Scale");
+				var scaleText = modelInfo.GetSectionKeys("Global").Contains("Scale")
+					? modelInfo.GetValue("Global", "Scale")
+					: "";
 				if (float.TryParse(scaleText, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var parsedScale) && parsedScale > 0f)
 					modelScale = new Vector3(parsedScale);
 
 				for (var iP = 0; iP < numPositions; iP++)
 				{
-					var positionParts = modelInfo.IniReadValue("Positions", string.Format("Position{0}", iP)).Split(";");
+					var positionParts = modelInfo.GetValue("Positions", string.Format("Position{0}", iP)).Split(";");
 					var modelPosition = Functions.CreateVec3(positionParts[0], positionParts[1], positionParts[2]);
 
 					modelPosition.Y = terrain.QueryHeightAt((int)modelPosition.X, (int)modelPosition.Z);
