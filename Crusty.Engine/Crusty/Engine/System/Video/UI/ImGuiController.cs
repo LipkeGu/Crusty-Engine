@@ -7,6 +7,10 @@ using OpenTK;
 using System.Diagnostics;
 using ErrorCode = OpenTK.Graphics.OpenGL4.ErrorCode;
 using OpenTK.Input;
+using OpenTK.Mathematics;
+using OpenTK.Windowing;
+using OpenTK.Windowing.GraphicsLibraryFramework;
+using OpenTK.Windowing.Desktop;
 
 namespace Crusty.Engine
 {
@@ -54,7 +58,6 @@ namespace Crusty.Engine
             io.BackendFlags |= ImGuiBackendFlags.RendererHasVtxOffset;
 
             CreateDeviceResources();
-            SetKeyMappings();
 
             SetPerFrameImGuiData(1f / 60f);
 
@@ -238,23 +241,30 @@ void main()
         {
             ImGuiIOPtr io = ImGui.GetIO();
 
-            MouseState MouseState = Mouse.GetCursorState();
-            KeyboardState KeyboardState = Keyboard.GetState();
+            // OpenTK 4: Input haengt am Fenster (wnd.MouseState / wnd.KeyboardState),
+            // kein statisches Mouse.GetCursorState() mehr.
+            MouseState MouseState = wnd.MouseState;
+            KeyboardState KeyboardState = wnd.KeyboardState;
 
-            io.MouseDown[0] = MouseState.LeftButton == ButtonState.Pressed;
-            io.MouseDown[1] = MouseState.RightButton == ButtonState.Pressed;
-            io.MouseDown[2] = MouseState.MiddleButton == ButtonState.Pressed;
+            io.MouseDown[0] = MouseState.IsButtonDown(MouseButton.Left);
+            io.MouseDown[1] = MouseState.IsButtonDown(MouseButton.Right);
+            io.MouseDown[2] = MouseState.IsButtonDown(MouseButton.Middle);
 
-            var screenPoint = new System.Drawing.Point(MouseState.X, MouseState.Y);
-            var point = wnd.PointToClient(screenPoint);
-            io.MousePos = new System.Numerics.Vector2(point.X, point.Y);
+            io.MousePos = new System.Numerics.Vector2(MouseState.X, MouseState.Y);
+
+            // OpenTK 4: MouseState ist eine Klasse -> beim ersten Frame noch null.
+            if (PrevMouseState == null)
+                PrevMouseState = MouseState;
 
             io.MouseWheel = MouseState.Scroll.Y - PrevMouseState.Scroll.Y;
             io.MouseWheelH = MouseState.Scroll.X - PrevMouseState.Scroll.X;
 
-            foreach (Key key in Enum.GetValues(typeof(Key)))
+            // ImGui 1.89: io.KeysDown/io.KeyMap gibt es nicht mehr -> AddKeyEvent.
+            foreach (Keys key in Enum.GetValues(typeof(Keys)))
             {
-                io.KeysDown[(int)key] = KeyboardState.IsKeyDown(key);
+                ImGuiKey imguiKey = MapKey(key);
+                if (imguiKey != ImGuiKey.None)
+                    io.AddKeyEvent(imguiKey, KeyboardState.IsKeyDown(key));
             }
 
             foreach (var c in PressedChars)
@@ -263,10 +273,10 @@ void main()
             }
             PressedChars.Clear();
 
-            io.KeyCtrl = KeyboardState.IsKeyDown(Key.ControlLeft) || KeyboardState.IsKeyDown(Key.ControlRight);
-            io.KeyAlt = KeyboardState.IsKeyDown(Key.AltLeft) || KeyboardState.IsKeyDown(Key.AltRight);
-            io.KeyShift = KeyboardState.IsKeyDown(Key.ShiftLeft) || KeyboardState.IsKeyDown(Key.ShiftRight);
-            io.KeySuper = KeyboardState.IsKeyDown(Key.WinLeft) || KeyboardState.IsKeyDown(Key.WinRight);
+            io.KeyCtrl = KeyboardState.IsKeyDown(Keys.LeftControl) || KeyboardState.IsKeyDown(Keys.RightControl);
+            io.KeyAlt = KeyboardState.IsKeyDown(Keys.LeftAlt) || KeyboardState.IsKeyDown(Keys.RightAlt);
+            io.KeyShift = KeyboardState.IsKeyDown(Keys.LeftShift) || KeyboardState.IsKeyDown(Keys.RightShift);
+            io.KeySuper = KeyboardState.IsKeyDown(Keys.LeftSuper) || KeyboardState.IsKeyDown(Keys.RightSuper);
 
             PrevMouseState = MouseState;
         }
@@ -284,28 +294,39 @@ void main()
             io.MouseWheelH = offset.X;
         }
 
-        private static void SetKeyMappings()
+        /// <summary>OpenTK-Taste -> ImGuiKey (ImGui 1.89 braucht echte Key-Events).</summary>
+        private static ImGuiKey MapKey(Keys key)
         {
-            ImGuiIOPtr io = ImGui.GetIO();
-            io.KeyMap[(int)ImGuiKey.Tab] = (int)Key.Tab;
-            io.KeyMap[(int)ImGuiKey.LeftArrow] = (int)Key.Left;
-            io.KeyMap[(int)ImGuiKey.RightArrow] = (int)Key.Right;
-            io.KeyMap[(int)ImGuiKey.UpArrow] = (int)Key.Up;
-            io.KeyMap[(int)ImGuiKey.DownArrow] = (int)Key.Down;
-            io.KeyMap[(int)ImGuiKey.PageUp] = (int)Key.PageUp;
-            io.KeyMap[(int)ImGuiKey.PageDown] = (int)Key.PageDown;
-            io.KeyMap[(int)ImGuiKey.Home] = (int)Key.Home;
-            io.KeyMap[(int)ImGuiKey.End] = (int)Key.End;
-            io.KeyMap[(int)ImGuiKey.Delete] = (int)Key.Delete;
-            io.KeyMap[(int)ImGuiKey.Backspace] = (int)Key.BackSpace;
-            io.KeyMap[(int)ImGuiKey.Enter] = (int)Key.Enter;
-            io.KeyMap[(int)ImGuiKey.Escape] = (int)Key.Escape;
-            io.KeyMap[(int)ImGuiKey.A] = (int)Key.A;
-            io.KeyMap[(int)ImGuiKey.C] = (int)Key.C;
-            io.KeyMap[(int)ImGuiKey.V] = (int)Key.V;
-            io.KeyMap[(int)ImGuiKey.X] = (int)Key.X;
-            io.KeyMap[(int)ImGuiKey.Y] = (int)Key.Y;
-            io.KeyMap[(int)ImGuiKey.Z] = (int)Key.Z;
+            switch (key)
+            {
+                case Keys.Tab: return ImGuiKey.Tab;
+                case Keys.Left: return ImGuiKey.LeftArrow;
+                case Keys.Right: return ImGuiKey.RightArrow;
+                case Keys.Up: return ImGuiKey.UpArrow;
+                case Keys.Down: return ImGuiKey.DownArrow;
+                case Keys.PageUp: return ImGuiKey.PageUp;
+                case Keys.PageDown: return ImGuiKey.PageDown;
+                case Keys.Home: return ImGuiKey.Home;
+                case Keys.End: return ImGuiKey.End;
+                case Keys.Insert: return ImGuiKey.Insert;
+                case Keys.Delete: return ImGuiKey.Delete;
+                case Keys.Backspace: return ImGuiKey.Backspace;
+                case Keys.Enter: return ImGuiKey.Enter;
+                case Keys.Escape: return ImGuiKey.Escape;
+                case Keys.Space: return ImGuiKey.Space;
+                case Keys.LeftControl: return ImGuiKey.LeftCtrl;
+                case Keys.RightControl: return ImGuiKey.RightCtrl;
+                case Keys.LeftShift: return ImGuiKey.LeftShift;
+                case Keys.RightShift: return ImGuiKey.RightShift;
+                case Keys.LeftAlt: return ImGuiKey.LeftAlt;
+                case Keys.RightAlt: return ImGuiKey.RightAlt;
+                case Keys.LeftSuper: return ImGuiKey.LeftSuper;
+                case Keys.RightSuper: return ImGuiKey.RightSuper;
+                default:
+                    if (key >= Keys.A && key <= Keys.Z)
+                        return (ImGuiKey)((int)ImGuiKey.A + (key - Keys.A));
+                    return ImGuiKey.None;
+            }
         }
 
         private void RenderImDrawData(ImDrawDataPtr draw_data)

@@ -1,6 +1,4 @@
-﻿using System;
-using OpenTK;
-using OpenTK.Graphics;
+using System;
 
 namespace Crusty.Loader
 {
@@ -13,18 +11,14 @@ namespace Crusty.Loader
 		{
 			var width = 1280;
 			var height = 720;
-			var gamewindowFlags = GameWindowFlags.Default;
-			var monitor = DisplayDevice.GetDisplay(DisplayIndex.Default);
-
-			var contextFlags = GraphicsContextFlags.ForwardCompatible;
+			var fullscreen = false;
+			var debugContext = false;
 #if DEBUG
-			contextFlags |= GraphicsContextFlags.Debug;
+			debugContext = true;
 #else
-			width = monitor.Width;
-			height = monitor.Height;
-			gamewindowFlags = GameWindowFlags.Fullscreen;
+			fullscreen = true;
 #endif
-			EngineLayer = new Engine.EngineLayer(width, height, GraphicsMode.Default, "", gamewindowFlags, monitor, 4, 3, contextFlags);
+			EngineLayer = new Engine.EngineLayer(width, height, "OpenWorld", fullscreen, debugContext);
 			EngineLayer.Run();
 		}
 	}

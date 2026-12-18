@@ -7,12 +7,19 @@ using OpenTK.Input;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using OpenTK.Mathematics;
+using OpenTK.Windowing;
+using OpenTK.Windowing.Desktop;
+using OpenTK.Windowing.Common;
+using Window = Crusty.Engine.UI.Window;
+using OpenTK.Windowing.GraphicsLibraryFramework;
 
 namespace Crusty.Engine
 {
 	public class EngineLayer : GameWindow, IDisposable
 	{
 		private ImGuiController ImGuiController;
+		private Minimap Minimap;
 		public static Dictionary<string, IControl> GUIWIndows = new Dictionary<string, IControl>();
 
 		public static CrustyEngine Engine { get; set; }
@@ -27,6 +34,9 @@ namespace Crusty.Engine
 		public static int GLVerMajor = 4;
 		public static int GLVerMinor = 3;
 
+		private int Width => ClientSize.X;
+		private int Height => ClientSize.Y;
+
 		private void openGL_GUI_Content()
 		{
 			ImGui.LabelText(GL.GetString(StringName.Renderer), "Renderer: ");
@@ -35,20 +45,38 @@ namespace Crusty.Engine
 			ImGui.LabelText(string.Format("{0}x{1}", Width, Height), "Auflösung: ");
 		}
 
-		public EngineLayer(int width, int height, GraphicsMode mode, string title, GameWindowFlags options, DisplayDevice device,
-			int major, int minor, GraphicsContextFlags flags) : base(width, height, mode, title, options, device, major, minor, flags)
+		// OpenTK 4 hat GraphicsMode/DisplayDevice/GraphicsContextFlags abgeschafft:
+		// Fenster- und Kontextwunsch liegen in GameWindowSettings/NativeWindowSettings.
+		public EngineLayer(int width, int height, string title, bool fullscreen = false, bool debugContext = false)
+			: base(new GameWindowSettings { UpdateFrequency = 60.0 },
+				   new NativeWindowSettings
+				   {
+					   ClientSize = new Vector2i(width, height),
+					   Title = title,
+					   APIVersion = new Version(GLVerMajor, GLVerMinor),
+					   Profile = ContextProfile.Core,
+					   Flags = debugContext
+						   ? ContextFlags.ForwardCompatible | ContextFlags.Debug
+						   : ContextFlags.ForwardCompatible,
+					   WindowState = fullscreen ? WindowState.Fullscreen : WindowState.Normal
+				   })
 		{
-			lastPost = new Vector2(Bounds.X + (ClientRectangle.Width / 2),
-				Bounds.Y + (ClientRectangle.Height / 2));
-			CursorVisible = false;
-			CursorGrabbed = true;
+			lastPost = new Vector2(ClientSize.X / 2f, ClientSize.Y / 2f);
+			CursorState = CursorState.Grabbed;
 
 			GUIWIndows.Add("main0", new Window("OpenGL Info", openGL_GUI_Content));
+			var minimapWindow = new Window("Minimap", () => Minimap?.DrawImGui())
+			{
+				// kein AlwaysAutoResize -> Fenster ist frei skalierbar
+				Flags = ImGuiWindowFlags.AlwaysUseWindowPadding
+			};
+			GUIWIndows.Add("minimap", minimapWindow);
+
 			GUIWIndows.Add("main1", new Window("Crusty Engine", () =>
 			{
 				var mRay = Engine.Camera.RayPosition;
 				ImGui.LabelText(string.Format("X: {0} Y: {1} Z: {2}", mRay.X, mRay.Y, mRay.Z), "MouseRay: ");
-				ImGui.LabelText(string.Format("{0} (MS: {1})", Math.Round(RenderFrequency,1), Math.Round(RenderPeriod * 1000,2)), "FPS");
+				ImGui.LabelText(string.Format("{0} (MS: {1})", Math.Round(UpdateFrequency,1), Math.Round(UpdateTime * 1000,2)), "FPS");
 				ImGui.Checkbox("Render Scene", ref Engine.Enabled);
 				ImGui.ColorPicker4("ClearColor", ref Engine.Video.RendererState.ClearColor);
 			}));
@@ -60,26 +88,25 @@ namespace Crusty.Engine
 		{
 			Engine.Dispose();
 			FrameBuffer.Dispose();
+			Minimap?.Dispose();
 			base.Dispose();
 		}
 
 		protected override void OnKeyDown(KeyboardKeyEventArgs e)
 		{
-			if (e.Key == Key.Escape)
-				Exit();
-			else if (e.Key == Key.F10)
+			if (e.Key == Keys.Escape)
+				Close();
+			else if (e.Key == Keys.F10)
 			{
 				if (hideCursor)
 				{
-					base.CursorGrabbed = false;
-					base.CursorVisible = true;
+					CursorState = CursorState.Normal;
 					hideCursor = false;
 				}
 				else
 				{
 					hideCursor = true;
-					base.CursorVisible = false;
-					base.CursorGrabbed = true;
+					CursorState = CursorState.Grabbed;
 				}
 			}
 			else
@@ -94,38 +121,37 @@ namespace Crusty.Engine
 			base.OnKeyUp(e);
 		}
 
-		protected override void OnLoad(EventArgs e)
+		protected override void OnLoad()
 		{
 			GL.ClearColor(Color4.Black);
 			Engine.Initialize(Width, Height);
 
-			var rect = ClientRectangle;
-
-			Mouse.SetPosition(Bounds.X + (rect.Width / 2), Bounds.Y + (rect.Height / 2));
+			MousePosition = new Vector2(ClientSize.X / 2f, ClientSize.Y / 2f);
 			ImGuiController = new ImGuiController(Width, Height);
 			FrameBuffer = new FrameBuffer(Width, Height);
-			base.OnLoad(e);
+			Minimap = new Minimap();
+			base.OnLoad();
 		}
 
-		protected override void OnMouseLeave(EventArgs e)
+		protected override void OnMouseLeave()
 		{
-			base.OnMouseLeave(e);
+			base.OnMouseLeave();
 		}
 
 		protected override void OnMouseMove(MouseMoveEventArgs e)
 		{
 			if (firstMouse)
 			{
-				lastPost = new Vector2(e.Mouse.X, e.Mouse.Y);
+				lastPost = new Vector2(e.Position.X, e.Position.Y);
 				firstMouse = false;
 			}
 			else
 			{
-				var deltaX = e.Mouse.X - lastPost.X;
-				var deltaY = e.Mouse.Y - lastPost.Y;
+				var deltaX = e.Position.X - lastPost.X;
+				var deltaY = e.Position.Y - lastPost.Y;
 
-				lastPost = new Vector2(e.Mouse.X, e.Mouse.Y);
-				Engine.OnMouseMove(new CursorPosition(deltaX, deltaY));
+				lastPost = new Vector2(e.Position.X, e.Position.Y);
+				Engine.OnMouseMove(new CursorPosition(deltaX, deltaY), new CursorPosition(e.Position.X, e.Position.Y));
 			}
 
 
@@ -134,13 +160,13 @@ namespace Crusty.Engine
 
 		protected override void OnMouseUp(MouseButtonEventArgs e)
 		{
-			Engine.OnMouseUp(e.IsPressed, new CursorPosition(e.Position.X, e.Position.Y), e.Button);
+			Engine.OnMouseUp(e.IsPressed, new CursorPosition(MousePosition.X, MousePosition.Y), e.Button);
 			base.OnMouseUp(e);
 		}
 
 		protected override void OnMouseDown(MouseButtonEventArgs e)
 		{
-			Engine.OnMouseDown(e.IsPressed, new CursorPosition(e.Position.X, e.Position.Y), e.Button);
+			Engine.OnMouseDown(e.IsPressed, new CursorPosition(MousePosition.X, MousePosition.Y), e.Button);
 			base.OnMouseDown(e);
 		}
 
@@ -154,6 +180,9 @@ namespace Crusty.Engine
 			deltaTime = e.Time;
 			FrameBuffer.Render(Engine.Render, deltaTime, Engine.Enabled);
 
+			// Minimap-Textur aktualisieren (Muster 256x256 um die Kamera)
+			Minimap?.Update(Engine.Terrain, Engine.CameraPosition, Engine.CameraForward);
+
 			foreach (var item in GUIWIndows.Values)
 				item.Draw();
 			
@@ -164,12 +193,12 @@ namespace Crusty.Engine
 			base.OnRenderFrame(e);
 		}
 
-		protected override void OnResize(EventArgs e)
+		protected override void OnResize(ResizeEventArgs e)
 		{
 			if (Width == 0  || Height == 0)
 				return;
 
-			GL.Viewport(new Rectangle(0, 0, Width, Height));
+			GL.Viewport(0, 0, Width, Height);
 			
 			FrameBuffer.OnResize(Width, Height);
 			Engine.OnResize(Width, Height);
@@ -177,11 +206,11 @@ namespace Crusty.Engine
 			base.OnResize(e);
 		}
 
-		protected override void OnUnload(EventArgs e)
+		protected override void OnUnload()
 		{
 			Engine.OnUnload();
 
-			base.OnUnload(e);
+			base.OnUnload();
 		}
 
 		protected override void OnUpdateFrame(FrameEventArgs e)

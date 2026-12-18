@@ -2,6 +2,7 @@
 using Crusty.Engine.Traits;
 using OpenTK;
 using System.Collections.Generic;
+using OpenTK.Mathematics;
 
 namespace Crusty.Engine.Models
 {

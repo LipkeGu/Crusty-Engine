@@ -1,11 +1,13 @@
 ﻿using Crusty.Engine.Common;
 using Crusty.Engine.Crusty.Models.Interface;
 using OpenTK;
+using System;
 using System.Collections.Generic;
-using System.Drawing;
+using StbImageSharp;
 using System.IO;
 using System.Xml;
 using System.Xml.Linq;
+using OpenTK.Mathematics;
 
 namespace Crusty.Engine.Models
 {
@@ -31,29 +33,104 @@ namespace Crusty.Engine.Models
 			Width = 1024;
 			Height = 1024;
 
-			using (var normalmap = new Bitmap(NormalMap))
+			var normalmap = ImageResult.FromMemory(File.ReadAllBytes(NormalMap), ColorComponents.RedGreenBlueAlpha);
+			if (normalmap == null)
+				throw new Exception($"Could not decode normal map: {NormalMap}");
+			var heightmap = ImageResult.FromMemory(File.ReadAllBytes(HeightMap), ColorComponents.RedGreenBlueAlpha);
+			if (heightmap == null)
+				throw new Exception($"Could not decode height map: {HeightMap}");
+
+			Width = heightmap.Width;
+			Height = heightmap.Height;
+
+			for (var z = 0; z < Height; z++)
 			{
-				using (var heightmap = new Bitmap(HeightMap))
+				if (!Heights.ContainsKey(z))
+					Heights.Add(z, new Dictionary<int, float>());
+
+				for (var x = 0; x < Width; x++)
 				{
-					Width = heightmap.Width;
-					Height = heightmap.Height;
+					// StbImageSharp liefert RGBA in Data[] (4 Bytes pro Pixel).
+					var idx = (z * Width + x) * 4;
+					var nr = normalmap.Data[idx];
+					var ng = normalmap.Data[idx + 1];
+					var nb = normalmap.Data[idx + 2];
+					var height = heightmap.Data[idx + 2];
 
-					for (var z = 0; z < Height; z++)
-					{
-						if (!Heights.ContainsKey(z))
-							Heights.Add(z, new Dictionary<int, float>());
-
-						for (var x = 0; x < Width; x++)
-						{
-							var pixel = normalmap.GetPixel(x, z);
-
-							Normals.Add(new Vector3(pixel.R, pixel.G, pixel.B));
-							Vertices.Add(new Vector3(x, Heights[z][x] = heightmap.GetPixel(x, z).B, z));
-						}
-					}
+					Normals.Add(new Vector3(nr, ng, nb));
+					Vertices.Add(new Vector3(x, Heights[z][x] = height, z));
 				}
 			}
 
+			BuildIndices();
+
+			UploadToVertexArray();
+		}
+
+		/// <summary>Terrain aus Perlin-Rauschen statt aus einer Hoehenkarte.</summary>
+		public Terrain(int size, float amplitude, float frequency, int seed = 824693249)
+			: base("Terrain", new Vector3(0.0f), new Vector3(0.0f), new Vector3(1f, 1f, 1f))
+		{
+			Width = size;
+			Height = size;
+
+			var noise = new PerlinNoise(seed);
+
+			// fBm aus mehreren Oktaven: einzelnes Perlin-Rauschen ist zu flach
+			// (~-0.4..0.5). Normiert liefert Fbm wieder etwa -1..1.
+			const int octaves = 5;
+			const double persistence = 0.5;
+			const double lacunarity = 2.0;
+
+			for (var z = 0; z < Height; z++)
+			{
+				Heights.Add(z, new Dictionary<int, float>());
+				for (var x = 0; x < Width; x++)
+				{
+					double sum = 0, amp = 1, norm = 0, freq = 1;
+					for (var o = 0; o < octaves; o++)
+					{
+						sum += noise.Noise(x * frequency * freq, 0.0, z * frequency * freq) * amp;
+						norm += amp;
+						amp *= persistence;
+						freq *= lacunarity;
+					}
+					var n = sum / norm;
+					Heights[z][x] = (float)((n + 1.0) * 0.5) * amplitude;
+				}
+			}
+
+
+			// Normalen aus der Hoehenfunktion (zentrale Differenz)
+			for (var z = 0; z < Height; z++)
+			{
+				for (var x = 0; x < Width; x++)
+				{
+					var height = Heights[z][x];
+					var hL = HeightAt(x - 1, z);
+					var hR = HeightAt(x + 1, z);
+					var hD = HeightAt(x, z - 1);
+					var hU = HeightAt(x, z + 1);
+
+					Normals.Add(Vector3.Normalize(new Vector3(hL - hR, 2.0f, hD - hU)));
+					Vertices.Add(new Vector3(x, height, z));
+				}
+			}
+
+			BuildIndices();
+
+			UploadToVertexArray();
+		}
+
+		private float HeightAt(int x, int z)
+		{
+			x = Math.Clamp(x, 0, Width - 1);
+			z = Math.Clamp(z, 0, Height - 1);
+			return Heights[z][x];
+		}
+
+		private void BuildIndices()
+		{
 			for (var i = 0; i < Height - 1; i++)
 				for (var j = 0; j < Width - 1; j++)
 				{
@@ -69,8 +146,6 @@ namespace Crusty.Engine.Models
 					Indices.Add(i2);
 					Indices.Add(i3);
 				}
-
-			UploadToVertexArray();
 		}
 
 		public void Import()

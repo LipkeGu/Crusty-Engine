@@ -1,4 +1,5 @@
 ﻿using OpenTK;
+using OpenTK.Mathematics;
 
 namespace Crusty.Engine.Common.Traits
 {
@@ -8,7 +9,7 @@ namespace Crusty.Engine.Common.Traits
 		public Vector3 Rotation = new Vector3();
 		public Vector3 Scale = new Vector3(1.0f);
 
-		public Matrix4 ModelMatrix { get; private set; }
+		public Matrix4 ModelMatrix { get; set; }
 
 		public virtual void Move_Forward(Vector3 front, float speed)
 		{

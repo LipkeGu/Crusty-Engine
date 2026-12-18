@@ -2,6 +2,8 @@
 using OpenTK.Input;
 using System.Collections.Generic;
 using System.Linq;
+using OpenTK.Mathematics;
+using OpenTK.Windowing.GraphicsLibraryFramework;
 
 namespace Crusty.Engine
 {
@@ -20,7 +22,7 @@ namespace Crusty.Engine
 		public event InputMouseButtonUpEventHandler InputMouseButtonUp;
 
 
-		public Dictionary<Key, KeyboardKeyState> KeyStates;
+		public Dictionary<Keys, KeyboardKeyState> KeyStates;
 		public Dictionary<MouseButton, MouseButtonState> ButtonStates;
 
 		public CursorPosition MousePosition {get; private set;}
@@ -28,7 +30,7 @@ namespace Crusty.Engine
 
 		public Input()
 		{
-			KeyStates = new Dictionary<Key, KeyboardKeyState>();
+			KeyStates = new Dictionary<Keys, KeyboardKeyState>();
 			ButtonStates = new Dictionary<MouseButton, MouseButtonState>();
 		}
 
@@ -39,7 +41,7 @@ namespace Crusty.Engine
 
 		public MouseButtonState GetState(MouseButton button) => ButtonStates[button];
 
-		public KeyboardKeyState GetState(Key key) => KeyStates[key];
+		public KeyboardKeyState GetState(Keys key) => KeyStates[key];
 
 		public void SetState(MouseButton button, CursorPosition position, Vector3 pickPosition, bool pressed)
 		{
@@ -72,7 +74,7 @@ namespace Crusty.Engine
 			RayPosition = rayPosition;
 		}
 
-		public void SetState(Key key, bool pressed, bool altPRessed, bool shiftPRessed)
+		public void SetState(Keys key, bool pressed, bool altPRessed, bool shiftPRessed)
 		{
 			if (KeyStates.ContainsKey(key))
 				KeyStates.Remove(key);
@@ -92,7 +94,7 @@ namespace Crusty.Engine
 		}
 
 
-		public bool IsPressed(Key key) => KeyStates[key].IsPressed;
+		public bool IsPressed(Keys key) => KeyStates[key].IsPressed;
 
 		public bool IsPressed(MouseButton button) => ButtonStates[button].IsPressed;
 	}

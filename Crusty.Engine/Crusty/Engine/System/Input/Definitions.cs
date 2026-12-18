@@ -2,18 +2,20 @@
 using OpenTK.Input;
 using System;
 using System.Drawing;
+using OpenTK.Mathematics;
+using OpenTK.Windowing.GraphicsLibraryFramework;
 
 namespace Crusty.Engine
 {
 	public struct KeyboardKeyState
 	{
-		public Key Key { get; set; }
+		public Keys Key { get; set; }
 		public bool IsPressed { get; set; }
 
 		public bool ModifiedAlt { get; private set; }
 		public bool ModifiedShift { get; private set; }
 
-		public KeyboardKeyState(Key key, bool isPressed, bool shiftModified, bool altmodified)
+		public KeyboardKeyState(Keys key, bool isPressed, bool shiftModified, bool altmodified)
 		{
 			IsPressed = isPressed;
 			Key = key;

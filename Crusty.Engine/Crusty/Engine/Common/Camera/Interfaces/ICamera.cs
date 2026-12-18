@@ -2,6 +2,7 @@
 using Crusty.Engine.Crusty.Models.Interface;
 using Crusty.Engine.Models;
 using OpenTK;
+using OpenTK.Mathematics;
 
 namespace Crusty.Engine.Common.Camera
 {

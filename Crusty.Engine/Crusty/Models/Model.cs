@@ -4,6 +4,7 @@ using Crusty.Engine.Crusty.Models.Interface;
 using OpenTK;
 using System;
 using System.Collections.Generic;
+using OpenTK.Mathematics;
 
 namespace Crusty.Engine.Models
 {

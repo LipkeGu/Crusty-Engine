@@ -5,6 +5,8 @@ using OpenTK.Graphics.OpenGL4;
 using Crusty.Engine.Common;
 using Crusty.Engine.Common.Camera;
 using Crusty.Engine.Crusty.Models.Interface;
+using OpenTK.Mathematics;
+using OpenTK.Windowing.GraphicsLibraryFramework;
 
 namespace Crusty.Engine.Models
 {
@@ -34,32 +36,14 @@ namespace Crusty.Engine.Models
 		{
 			foreach (var instance in Instances)
 			{
-				if (instance.Value.Count > 1)
+				// Kein Hardware-Instancing: die Vertex-Attribut-Divisoren werden beim
+				// Upload nicht fuer Per-Instanz-Daten gesetzt. Stattdessen bekommt jede
+				// Instanz ihre eigene Modellmatrix und wird einzeln gezeichnet.
+				foreach (var transform in instance.Value)
 				{
-					instance.Key.VertexArray.Bind();
-					instance.Key.Texture.Bind();
-
-					instance.Key.Shader.Use();
-					instance.Key.Set_Shine_Variables(instance.Key.shineDamper, instance.Key.reflectivity);
-
-					instance.Key.Shader.Set_Mat4("projMatrix", camera.ProjectionMatrix);
-					instance.Key.Shader.Set_Mat4("viewMatrix", camera.ViewMatrix);
-
-					instance.Key.VertexArray.Instanced = instance.Value.Count > 1;
-
-					for (var i = 0; i < instance.Value.Count; i++)
-						if (instance.Key.VertexArray.Instanced)
-							instance.Key.Shader.Set_Mat4(string.Format("modelMatrix[{0}]", i), instance.Value[i]);
-
-					GL.DrawElementsInstanced(PrimitiveType.Triangles, instance.Key.VertexArray.IndexBuffer.Elements,
-					  DrawElementsType.UnsignedInt, IntPtr.Zero, instance.Value.Count);
-
-					instance.Key.Shader.Unuse();
-					instance.Key.Texture.UnBind();
-					instance.Key.VertexArray.UnBind();
-				}
-				else
+					instance.Key.ModelMatrix = transform;
 					instance.Key.Draw(ref worldTime, ref light, ref fog, camera.ProjectionMatrix, camera.ViewMatrix);
+				}
 			}
 		}
 
