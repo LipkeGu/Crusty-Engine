@@ -36,6 +36,15 @@ namespace Crusty.Engine
 		/// <summary>Groesse des Kamera-Pfeils als Anteil der Kartenkante.</summary>
 		public float MarkerSize { get; set; } = 0.09f;
 
+		/// <summary>Kleinster Ausschnitt (Welt-Einheiten) - hoechster Zoom.</summary>
+		public float MinViewSize { get; set; } = 32.0f;
+
+		/// <summary>Groesster Ausschnitt (Welt-Einheiten) - ganze Karte.</summary>
+		public float MaxViewSize { get; set; } = 1024.0f;
+
+		/// <summary>Zoom pro Mausrad-Schritt (kleinere Zahl = schneller).</summary>
+		public float ZoomStep { get; set; } = 0.85f;
+
 		public Minimap()
 		{
 			_pixels = new byte[256 * 256 * 4];
@@ -67,6 +76,8 @@ namespace Crusty.Engine
 				// Auflösung geaendert -> neuer Puffer
 				return;
 			}
+
+			MaxViewSize = Math.Max(MinViewSize, Math.Min(_worldW, _worldH));
 
 			var viewSize = Math.Min(ViewSizeWorld, Math.Min(_worldW, _worldH));
 			if (viewSize <= 0)
@@ -122,6 +133,21 @@ namespace Crusty.Engine
 			var avail = ImGui.GetContentRegionAvail();
 			var size = Math.Max(32.0f, Math.Min(avail.X, avail.Y));
 			ImGui.Image(new IntPtr(_textureId), new System.Numerics.Vector2(size, size));
+
+			// Zoom per Mausrad ueber der Karte
+			if (ImGui.IsItemHovered())
+			{
+				var wheel = io.MouseWheel;
+				if (wheel > 0)
+					ViewSizeWorld = Math.Clamp(ViewSizeWorld * ZoomStep, MinViewSize, MaxViewSize);
+				else if (wheel < 0)
+					ViewSizeWorld = Math.Clamp(ViewSizeWorld / ZoomStep, MinViewSize, MaxViewSize);
+			}
+
+			// Ausschnitt-Groesse als Schieberegler
+			var viewSize = ViewSizeWorld;
+			if (ImGui.SliderFloat("Ausschnitt", ref viewSize, MinViewSize, MaxViewSize, "%.0f Einheiten"))
+				ViewSizeWorld = viewSize;
 		}
 
 		private void BuildHeightCache(Terrain terrain)

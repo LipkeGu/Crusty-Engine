@@ -136,9 +136,11 @@ namespace Crusty.Engine
 			Camera.Update(EngineWorld.Terrain, deltatime);
 		}
 
-		public void OnMouseMove(CursorPosition cursorDelta, CursorPosition cursorPosition)
+		public void OnMouseMove(CursorPosition cursorDelta, CursorPosition cursorPosition, bool rotateCamera = true)
 		{
-			Camera.OnMouseMove(cursorDelta);
+			// Kamera nur drehen, wenn der Cursor gegriffen ist (F10 schaltet ihn frei)
+			if (rotateCamera)
+				Camera.OnMouseMove(cursorDelta);
 
 			// Bildschirmposition -> Sichtstrahl -> Auftreffpunkt auf dem Terrain.
 			var direction = Functions.Unproject(cursorPosition, Camera.Width, Camera.Height,

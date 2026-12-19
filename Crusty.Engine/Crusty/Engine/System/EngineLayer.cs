@@ -108,6 +108,9 @@ namespace Crusty.Engine
 					hideCursor = true;
 					CursorState = CursorState.Grabbed;
 				}
+
+				// Positions-Delta neu synchronisieren, sonst springt die Kamera
+				firstMouse = true;
 			}
 			else
 				Engine.OnKeyDown(e.Key, e.Alt, e.Shift);
@@ -151,7 +154,8 @@ namespace Crusty.Engine
 				var deltaY = e.Position.Y - lastPost.Y;
 
 				lastPost = new Vector2(e.Position.X, e.Position.Y);
-				Engine.OnMouseMove(new CursorPosition(deltaX, deltaY), new CursorPosition(e.Position.X, e.Position.Y));
+				// Kamera dreht nur bei gegriffenem Cursor (F10 = Cursor frei)
+				Engine.OnMouseMove(new CursorPosition(deltaX, deltaY), new CursorPosition(e.Position.X, e.Position.Y), hideCursor);
 			}
 
 
@@ -195,7 +199,7 @@ namespace Crusty.Engine
 
 		protected override void OnResize(ResizeEventArgs e)
 		{
-			if (Width == 0  || Height == 0)
+			if (Width <= 0 || Height <= 0)
 				return;
 
 			GL.Viewport(0, 0, Width, Height);
