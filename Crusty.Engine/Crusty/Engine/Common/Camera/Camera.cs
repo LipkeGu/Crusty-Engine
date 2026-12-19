@@ -78,6 +78,11 @@ namespace Crusty.Engine
 		public void OnResize(int width, int height, float far)
 		{
 			Far = far + 500;
+
+			// Waehrend eines Resizes kann eine Dimension kurz 0 sein
+			if (width <= 0 || height <= 0)
+				return;
+
 			Width = width;
 			Height = height;
 			ProjectionMatrix = Functions.Update_ProjectionMatrix(Width, Height, Near, Far);

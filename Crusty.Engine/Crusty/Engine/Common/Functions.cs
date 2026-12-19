@@ -62,7 +62,16 @@ namespace Crusty.Engine.Common
 		}
 
 		public static Matrix4 Update_ProjectionMatrix(int width, int height, float near, float far = 1000.0f, float fov = 67.0f)
-			=> Matrix4.CreatePerspectiveFieldOfView(MathHelper.DegreesToRadians(fov), width / height, near, far);
+		{
+			// Achtung: width/height war Integer-Division -> aspect 0 bei schmalen
+			// Fenstern (z.B. waehrend eines Mause-Resizes) -> Exception.
+			if (width <= 0 || height <= 0)
+				return Matrix4.Identity;
+
+			var aspect = (float)width / height;
+
+			return Matrix4.CreatePerspectiveFieldOfView(MathHelper.DegreesToRadians(fov), aspect, near, far);
+		}
 
 		public static Matrix4 CreateTransformationMatrix(Vector3 position, Vector3 rotation, Vector3 scale)
 		{
